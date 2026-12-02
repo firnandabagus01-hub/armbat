@@ -41,6 +41,10 @@ internal object UpdateRules {
     fun buildId(notes: String): String? =
         buildLine.find(notes)?.groupValues?.get(1)?.lowercase()
 
+    /** GitHub's compare status: only a strictly ahead remote is an update. */
+    fun remoteAhead(status: String, aheadBy: Int): Boolean =
+        status == "ahead" && aheadBy > 0
+
     /**
      * Whether a release tagged [version], carrying [code], replaces the installed
      * build. A different channel does not make an equal version code newer:
