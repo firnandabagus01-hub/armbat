@@ -285,8 +285,20 @@ object Updates {
      */
     private fun nightly(release: Release, asset: Asset): Status {
         val remote = UpdateRules.buildId(release.notes)
-        if (remote != null && UpdateRules.sameBuild(BuildConfig.BUILD_ID, remote)) {
+        val local = BuildConfig.BUILD_ID
+        if (remote != null && UpdateRules.sameBuild(local, remote)) {
             return Status.UpToDate
+        }
+        // A different hash is not necessarily a newer build. A nightly asset
+        // can remain on an older commit after a manual workflow run or a branch
+        // history change, so compare ancestry before offering it.
+        if (remote != null && local.isNotBlank()) {
+            val remoteIsNewer = runCatching { compareBuilds(local, remote) }
+                .getOrElse { error ->
+                    ArmbatLog.w("Armbat", "nightly comparison failed: ${error.message}")
+                    return Status.Failed(error.message ?: "nightly comparison failed")
+                }
+            if (!remoteIsNewer) return Status.UpToDate
         }
         return Status.Available(
             Update(
@@ -297,6 +309,23 @@ object Updates {
                 digest = asset.digest,
             ),
         )
+    }
+
+    /** True only when GitHub says the remote nightly is ahead of this APK. */
+    private fun compareBuilds(local: String, remote: String): Boolean {
+        val connection = open("https://api.github.com/repos/$REPO/compare/$local...$remote")
+        try {
+            if (connection.responseCode != HttpURLConnection.HTTP_OK) {
+                throw IOException("HTTP ${connection.responseCode} comparing nightly builds")
+            }
+            val json = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+            return UpdateRules.remoteAhead(
+                status = json.optString("status"),
+                aheadBy = json.optInt("ahead_by"),
+            )
+        } finally {
+            connection.disconnect()
+        }
     }
 
     private class Asset(
