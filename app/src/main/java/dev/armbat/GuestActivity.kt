@@ -324,12 +324,73 @@ class GuestActivity : ComponentActivity() {
         super.finishFromChild(child)
     }
 
+    // External activities (notably Android's photo picker) are real platform
+    // activities. The guest Activity is hosted in-process and has no platform
+    // activity token of its own, so launch them from this host and relay the
+    // result back to the hosted guest Activity.
+    private val externalActivityRequests = mutableMapOf<Int, Pair<Activity, Int>>()
+    private var nextExternalRequestCode = 0x4000
+
     @Suppress("DEPRECATION")
-    override fun startActivityFromChild(child: Activity, intent: Intent, requestCode: Int) {
-        if (guest.startGuestActivity(intent, requestCode)) {
+    private fun startExternalActivityFromGuest(
+        child: Activity,
+        intent: Intent,
+        requestCode: Int,
+        options: Bundle? = null,
+    ) {
+        if (requestCode < 0) {
+            if (options == null) super.startActivityFromChild(child, intent, requestCode)
+            else super.startActivityFromChild(child, intent, requestCode, options)
             return
         }
-        super.startActivityFromChild(child, intent, requestCode)
+        var hostCode = nextExternalRequestCode
+        while (externalActivityRequests.containsKey(hostCode)) {
+            hostCode = if (hostCode >= 0x7fff) 0x4000 else hostCode + 1
+        }
+        nextExternalRequestCode = if (hostCode >= 0x7fff) 0x4000 else hostCode + 1
+        externalActivityRequests[hostCode] = child to requestCode
+        val forwarded = Intent(intent).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        try {
+            if (options == null) super.startActivityForResult(forwarded, hostCode)
+            else super.startActivityForResult(forwarded, hostCode, options)
+            ArmbatLog.i(TAG, "external guest activity launched: action=${intent.action} type=${intent.type} request=$requestCode hostRequest=$hostCode")
+        } catch (error: Throwable) {
+            externalActivityRequests.remove(hostCode)
+            ArmbatLog.e(TAG, "external guest activity launch failed: $intent", error)
+            throw error
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        val pending = externalActivityRequests.remove(requestCode)
+        if (pending == null) {
+            super.onActivityResult(requestCode, resultCode, data)
+            return
+        }
+        val (child, guestRequestCode) = pending
+        try {
+            data?.data?.let { uri ->
+                if (data.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0) {
+                    grantUriPermission(packageName, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+            }
+            val callback = Activity::class.java.getDeclaredMethod(
+                "onActivityResult", Int::class.javaPrimitiveType,
+                Int::class.javaPrimitiveType, Intent::class.java,
+            )
+            callback.isAccessible = true
+            callback.invoke(child, guestRequestCode, resultCode, data)
+            ArmbatLog.i(TAG, "external guest activity result relayed: request=$guestRequestCode result=$resultCode uri=${data?.data}")
+        } catch (error: Throwable) {
+            ArmbatLog.e(TAG, "external guest activity result relay failed", error)
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    override fun startActivityFromChild(child: Activity, intent: Intent, requestCode: Int) {
+        if (guest.startGuestActivity(intent, requestCode)) return
+        startExternalActivityFromGuest(child, intent, requestCode)
     }
 
     @Suppress("DEPRECATION")
@@ -339,10 +400,8 @@ class GuestActivity : ComponentActivity() {
         requestCode: Int,
         options: Bundle?,
     ) {
-        if (guest.startGuestActivity(intent, requestCode)) {
-            return
-        }
-        super.startActivityFromChild(child, intent, requestCode, options)
+        if (guest.startGuestActivity(intent, requestCode)) return
+        startExternalActivityFromGuest(child, intent, requestCode, options)
     }
 
     /** The archive draws into the whole window; the bars slide in on a swipe. */
