@@ -34,7 +34,7 @@ object Updates {
     const val RELEASE = "release"
     const val NIGHTLY = "nightly"
 
-    private const val REPO = "dima-xd/armbat"
+    private const val REPO = "firnandabagus01-hub/armbat"
     private const val API = "https://api.github.com/repos/$REPO/releases"
     private const val NIGHTLY_TAG = "nightly"
     private const val TIMEOUT_MS = 15_000
