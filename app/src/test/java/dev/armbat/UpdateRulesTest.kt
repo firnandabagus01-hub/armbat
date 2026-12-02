@@ -55,8 +55,9 @@ class UpdateRulesTest {
     }
 
     @Test
-    fun offersTheOtherChannelEvenWhenTheCodeIsTheSame() {
-        assertTrue(replaces(version = "0.1.4", code = 5, sameChannel = false))
+    fun doesNotOfferTheSameVersionCodeFromAnotherChannel() {
+        assertFalse(replaces(version = "0.1.4", code = 5, sameChannel = false))
+        assertTrue(replaces(version = "0.1.5", code = 6, sameChannel = false))
         assertFalse(replaces(version = "0.1.3", code = 4, sameChannel = false))
     }
 
