@@ -39,6 +39,16 @@ class UpdateRulesTest {
     }
 
     @Test
+    fun onlyOffersANightlyWhenTheRemoteCommitIsAhead() {
+        assertTrue(UpdateRules.remoteAhead("ahead", 1))
+        assertTrue(UpdateRules.remoteAhead("ahead", 4))
+        assertFalse(UpdateRules.remoteAhead("behind", 1))
+        assertFalse(UpdateRules.remoteAhead("identical", 0))
+        assertFalse(UpdateRules.remoteAhead("diverged", 2))
+        assertFalse(UpdateRules.remoteAhead("ahead", 0))
+    }
+
+    @Test
     fun treatsAbbreviatedBuildIdAsTheSameCommit() {
         val full = "1aff7fa1234567890abcdef1234567890abcdef"
         assertTrue(UpdateRules.sameBuild(full, "1aff7fa"))
