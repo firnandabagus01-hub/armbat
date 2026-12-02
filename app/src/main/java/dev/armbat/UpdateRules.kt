@@ -12,8 +12,8 @@ package dev.armbat
  */
 internal object UpdateRules {
 
-    private val assetPattern = Regex("""armbat-(.+)-(\d+)(?:-unsigned)?\.apk""")
-    private val buildLine = Regex("""(?m)^[\s\-*]*build:\s*([0-9a-fA-F]{7,40})\s*$""")
+    private val assetPattern = Regex("""armbat-(.+)-(\\d+)(?:-unsigned)?\\.apk""")
+    private val buildLine = Regex("""(?m)^[\\s\\-*]*build:\\s*([0-9a-fA-F]{7,40})\\s*$""")
 
     /** `0.1.2` and `3` out of `armbat-0.1.2-3.apk`, or null for any other name. */
     fun versionOf(assetName: String): Pair<String, Int>? {
@@ -43,14 +43,10 @@ internal object UpdateRules {
 
     /**
      * Whether a release tagged [version], carrying [code], replaces the installed
-     * build.
-     *
-     * On the channel the APK was built for, only a higher code is newer. A build
-     * of the other channel is a different build even when the numbers agree: a
-     * nightly is named after the last release and carries its code, so the
-     * numbers say nothing about which channel the installed build came from.
-     * The platform refuses only an actual downgrade, hence `>=`; a release older
-     * than the installed build is not offered at all.
+     * build. A different channel does not make an equal version code newer:
+     * offering the same code again can repeatedly prompt the user to reinstall
+     * an APK that is already at that version. Nightlies are compared by commit
+     * id separately, so a genuinely newer nightly is still offered.
      */
     fun replaces(
         version: String,
@@ -60,8 +56,7 @@ internal object UpdateRules {
         sameChannel: Boolean,
     ): Boolean = when {
         code == null -> compareVersions(version, localVersion) > 0
-        sameChannel -> code > localCode
-        else -> code >= localCode
+        else -> code > localCode
     }
 
     /**
