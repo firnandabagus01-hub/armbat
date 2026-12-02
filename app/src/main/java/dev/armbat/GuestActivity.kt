@@ -370,10 +370,43 @@ class GuestActivity : ComponentActivity() {
         }
         val (child, guestRequestCode) = pending
         try {
-            data?.data?.let { uri ->
-                if (data.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0) {
-                    grantUriPermission(packageName, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            // Some pickers return the selected item only in ClipData, not Intent.data.
+            // Relay every returned URI grant before the guest callback opens it.
+            if (data != null) {
+                val grantFlags = data.flags and (
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                        Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                        Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or
+                        Intent.FLAG_GRANT_PREFIX_URI_PERMISSION
+                    )
+                val uris = LinkedHashSet<android.net.Uri>()
+                data.data?.let(uris::add)
+                data.clipData?.let { clip ->
+                    for (index in 0 until clip.itemCount) {
+                        clip.getItemAt(index).uri?.let(uris::add)
+                    }
                 }
+                @Suppress("DEPRECATION")
+                (data.getParcelableExtra<android.net.Uri>(Intent.EXTRA_STREAM))?.let(uris::add)
+                for (uri in uris) {
+                    if (grantFlags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                            Intent.FLAG_GRANT_WRITE_URI_PERMISSION) != 0
+                    ) {
+                        grantUriPermission(packageName, uri, grantFlags)
+                    }
+                    if (grantFlags and Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION != 0) {
+                        runCatching {
+                            contentResolver.takePersistableUriPermission(
+                                uri,
+                                grantFlags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                                    Intent.FLAG_GRANT_WRITE_URI_PERMISSION),
+                            )
+                        }.onFailure { error ->
+                            ArmbatLog.w(TAG, "persistable URI grant unavailable: $uri (${error.message})")
+                        }
+                    }
+                }
+                ArmbatLog.i(TAG, "external result URI grants: count=${uris.size} flags=0x${grantFlags.toString(16)}")
             }
             val callback = Activity::class.java.getDeclaredMethod(
                 "onActivityResult", Int::class.javaPrimitiveType,
