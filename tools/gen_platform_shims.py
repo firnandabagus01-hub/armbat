@@ -58,6 +58,7 @@ DEFAULT_LIBRARIES = [
     "libEGL",
     "libGLESv1_CM",
     "libGLESv2",
+    "libGLESv3",
     "libandroid",
     "libjnigraphics",
     "liblog",
@@ -267,9 +268,16 @@ def build(ndk: str, out_dir: str, api: int, libraries: list[str]) -> int:
     os.makedirs(text_dir, exist_ok=True)
     os.makedirs(lib_dir, exist_ok=True)
 
+    glesv2_symbols: list[tuple[str, int]] | None = None
     for library in libraries:
         stub = os.path.join(stub_root, library + ".so")
-        if os.path.isfile(stub):
+        if library == "libGLESv3":
+            if glesv2_symbols is None:
+                raise SystemExit("libGLESv3 requires libGLESv2 to be generated first")
+            # Android exports GLES 3.x core symbols from libGLESv2.so. Some
+            # legacy APKs nevertheless list libGLESv3.so in DT_NEEDED.
+            symbols = list(glesv2_symbols)
+        elif os.path.isfile(stub):
             symbols = read_dynsym(stub)
         elif library in FIXED_API:
             symbols = [(name, STT_FUNC) for name in FIXED_API[library]]
@@ -286,6 +294,7 @@ def build(ndk: str, out_dir: str, api: int, libraries: list[str]) -> int:
                     known.add(name)
                     symbols.append((name, STT_FUNC))
                     es3 += 1
+            glesv2_symbols = list(symbols)
         funcs = sum(1 for _, kind in symbols if kind == STT_FUNC)
         source = os.path.join(text_dir, library + ".S")
         with open(source, "w", encoding="ascii", newline="\n") as handle:
