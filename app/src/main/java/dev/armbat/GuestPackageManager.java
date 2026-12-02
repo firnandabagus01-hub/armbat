@@ -947,4 +947,35 @@ final class GuestPackageManager extends PackageManager {
         base.verifyPendingInstall(arg0, arg1);
     }
 
+
+
+    
+    /**
+     * Android 16 compatibility: PackageItemInfo.loadIcon() calls this
+     * PackageManager method, which is hidden from the public SDK.
+     */
+    public android.graphics.drawable.Drawable loadItemIcon(
+            android.content.pm.PackageItemInfo itemInfo,
+            android.content.pm.ApplicationInfo appInfo) {
+        android.graphics.drawable.Drawable drawable = null;
+
+        if (itemInfo != null && itemInfo.packageName != null) {
+            drawable = base.getDrawable(
+                    itemInfo.packageName,
+                    itemInfo.icon,
+                    appInfo
+            );
+        }
+
+        if (drawable == null && itemInfo != appInfo && appInfo != null) {
+            drawable = base.getApplicationIcon(appInfo);
+        }
+
+        if (drawable == null) {
+            drawable = base.getDefaultActivityIcon();
+        }
+
+        return drawable;
+    }
+
 }
