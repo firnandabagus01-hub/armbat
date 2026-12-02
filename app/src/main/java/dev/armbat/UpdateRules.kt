@@ -4,7 +4,7 @@ package dev.armbat
  * The decisions the updater makes, kept apart from the I/O that feeds them.
  *
  * A release is identified by the version code in the asset name the workflow
- * writes (\`armbat-0.1.2-3.apk\`), so two builds of the same version are ordered
+ * writes (`armbat-0.1.2-3.apk`), so two builds of the same version are ordered
  * without trusting the tag text. A nightly carries no version of its own: its
  * asset name never changes and its version name is the one of the last release,
  * so the only thing that tells one nightly from another is the commit recorded
@@ -15,7 +15,7 @@ internal object UpdateRules {
     private val assetPattern = Regex("""armbat-(.+)-(\d+)(?:-unsigned)?\.apk""")
     private val buildLine = Regex("""(?m)^[\s\-*]*build:\s*([0-9a-fA-F]{7,40})\s*$""")
 
-    /** \`0.1.2\` and \`3\` out of \`armbat-0.1.2-3.apk\`, or null for any other name. */
+    /** `0.1.2` and `3` out of `armbat-0.1.2-3.apk`, or null for any other name. */
     fun versionOf(assetName: String): Pair<String, Int>? {
         val match = assetPattern.matchEntire(assetName) ?: return null
         val code = match.groupValues[2].toIntOrNull() ?: return null
